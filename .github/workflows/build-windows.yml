@@ -1,0 +1,248 @@
+name: Build Windows
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python dependencies
+        run: pip install -r requirements-full.txt pyinstaller
+
+      - name: Install Tesseract OCR
+        run: choco install tesseract -y
+
+      - name: Stage portable Tesseract into vendor\tesseract
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $candidates = @(
+            (Join-Path $env:ProgramFiles "Tesseract-OCR"),
+            (Join-Path ${env:ProgramFiles(x86)} "Tesseract-OCR"),
+            (Join-Path $env:LOCALAPPDATA "Programs\Tesseract-OCR")
+          )
+          $tessSrc = $candidates | Where-Object { Test-Path (Join-Path $_ "tesseract.exe") } | Select-Object -First 1
+          if (-not $tessSrc) {
+            throw "Tesseract was installed, but tesseract.exe was not found in the standard install folders."
+          }
+          Write-Host "Staging portable Tesseract from $tessSrc"
+          New-Item -ItemType Directory -Force -Path "vendor\tesseract\tessdata" | Out-Null
+          Copy-Item -Force (Join-Path $tessSrc "tesseract.exe") "vendor\tesseract\tesseract.exe"
+          Get-ChildItem -Path $tessSrc -Filter "*.dll" | ForEach-Object {
+            Copy-Item -Force $_.FullName (Join-Path "vendor\tesseract" $_.Name)
+          }
+          $trained = Join-Path $tessSrc "tessdata\eng.traineddata"
+          if (-not (Test-Path $trained)) {
+            throw "eng.traineddata was not found under $tessSrc\tessdata"
+          }
+          Copy-Item -Force $trained "vendor\tesseract\tessdata\eng.traineddata"
+
+      - name: Verify staged Tesseract files
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (-not (Test-Path "vendor\tesseract\tesseract.exe")) {
+            throw "vendor\tesseract\tesseract.exe is missing"
+          }
+          if (-not (Test-Path "vendor\tesseract\tessdata\eng.traineddata")) {
+            throw "vendor\tesseract\tessdata\eng.traineddata is missing"
+          }
+          Write-Host "Verified vendor\tesseract\tesseract.exe"
+          Write-Host "Verified vendor\tesseract\tessdata\eng.traineddata"
+          Get-ChildItem "vendor\tesseract" | Format-Table Name, Length
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Build standalone Windows executable
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          pyinstaller --clean dataroom_indexer.spec
+          if ($LASTEXITCODE -ne 0) {
+            throw "PyInstaller failed with exit code $LASTEXITCODE"
+          }
+          if (-not (Test-Path "dist\DataRoomIndexer.exe")) {
+            throw "dist\DataRoomIndexer.exe was not created"
+          }
+          if (Test-Path "dist\tesseract") {
+            Remove-Item -Recurse -Force "dist\tesseract"
+          }
+          Copy-Item -Recurse -Force "vendor\tesseract" "dist\tesseract"
+          if (-not (Test-Path "dist\tesseract\tesseract.exe")) {
+            throw "dist\tesseract\tesseract.exe was not copied next to the executable"
+          }
+          Write-Host "Built dist\DataRoomIndexer.exe"
+
+      - name: Smoke test the built executable
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = (Resolve-Path "dist\DataRoomIndexer.exe").Path
+          $port = 18765
+          $proc = Start-Process -FilePath $exe -ArgumentList @("--no-browser", "--port", "$port") -PassThru -WorkingDirectory (Resolve-Path "dist").Path
+          try {
+            $status = $null
+            for ($i = 0; $i -lt 40; $i++) {
+              Start-Sleep -Seconds 1
+              try {
+                $status = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/status" -TimeoutSec 2
+                break
+              } catch {
+                if ($proc.HasExited) {
+                  throw "DataRoomIndexer.exe exited before the local status endpoint came up. Exit code: $($proc.ExitCode)"
+                }
+              }
+            }
+            if (-not $status) {
+              throw "DataRoomIndexer.exe did not answer /api/status on port $port"
+            }
+            if ($status.version -ne "3.4.1") {
+              throw "Unexpected app version: $($status.version)"
+            }
+            $pymupdf = $status.capabilities.pymupdf
+            $tesseract = $status.capabilities.tesseract
+            if (-not $pymupdf.available) {
+              throw "PyMuPDF is not available in the built executable"
+            }
+            if ($tesseract.source -ne "bundled") {
+              throw "Tesseract is not bundled in the built executable. Source: $($tesseract.source)"
+            }
+            Write-Host "Smoke test passed: version $($status.version), PyMuPDF $($pymupdf.label), Tesseract $($tesseract.label)"
+            try {
+              Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/shutdown" -TimeoutSec 5 | Out-Null
+            } catch {
+              Write-Host "Shutdown request finished with: $($_.Exception.Message)"
+            }
+          } finally {
+            if (-not $proc.HasExited) {
+              Start-Sleep -Seconds 2
+            }
+            if (-not $proc.HasExited) {
+              Stop-Process -Id $proc.Id -Force
+            }
+          }
+
+      - name: Ensure Inno Setup is available
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          function Find-Iscc {
+            $paths = @(
+              (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+              (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe")
+            )
+            foreach ($path in $paths) {
+              if ($path -and (Test-Path $path)) { return $path }
+            }
+            $cmd = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmd) { return $cmd.Source }
+            $cmd = Get-Command iscc.exe -ErrorAction SilentlyContinue
+            if ($cmd) { return $cmd.Source }
+            return $null
+          }
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            Write-Host "Inno Setup was not preinstalled. Installing with Chocolatey."
+            choco install innosetup -y
+            $iscc = Find-Iscc
+          }
+          if (-not $iscc) {
+            throw "ISCC.exe was not found after checking the runner and installing Inno Setup"
+          }
+          Write-Host "Using Inno Setup compiler: $iscc"
+          Add-Content -Path $env:GITHUB_ENV -Value "ISCC=$iscc"
+
+      - name: Compile Windows installer
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (-not $env:ISCC -or -not (Test-Path $env:ISCC)) {
+            throw "ISCC.exe path is not available"
+          }
+          & $env:ISCC "installer\DataRoomIndexer.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup compile failed with exit code $LASTEXITCODE"
+          }
+          if (-not (Test-Path "dist\DataRoomIndexerSetup.exe")) {
+            throw "dist\DataRoomIndexerSetup.exe was not created"
+          }
+          Write-Host "Built dist\DataRoomIndexerSetup.exe"
+
+      - name: Create portable Windows zip
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $portable = "dist\DataRoomIndexer"
+          if (Test-Path $portable) {
+            Remove-Item -Recurse -Force $portable
+          }
+          New-Item -ItemType Directory -Force -Path $portable | Out-Null
+          Copy-Item -Force "dist\DataRoomIndexer.exe" (Join-Path $portable "DataRoomIndexer.exe")
+          Copy-Item -Recurse -Force "dist\tesseract" (Join-Path $portable "tesseract")
+          if (-not (Test-Path (Join-Path $portable "DataRoomIndexer.exe"))) {
+            throw "Portable folder is missing DataRoomIndexer.exe"
+          }
+          if (-not (Test-Path (Join-Path $portable "tesseract\tesseract.exe"))) {
+            throw "Portable folder is missing tesseract\tesseract.exe"
+          }
+          if (-not (Test-Path (Join-Path $portable "tesseract\tessdata\eng.traineddata"))) {
+            throw "Portable folder is missing tesseract\tessdata\eng.traineddata"
+          }
+          $zip = "DataRoomIndexer_Portable_Windows.zip"
+          if (Test-Path $zip) {
+            Remove-Item -Force $zip
+          }
+          Compress-Archive -Path $portable -DestinationPath $zip
+          if (-not (Test-Path $zip)) {
+            throw "$zip was not created"
+          }
+          Write-Host "Created $zip"
+
+      - name: Upload installer and portable zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: DataRoomIndexer-Windows
+          path: |
+            dist/DataRoomIndexerSetup.exe
+            DataRoomIndexer_Portable_Windows.zip
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v3.4.1
+          name: "Data-Room Indexer v3.4.1 (Windows)"
+          files: |
+            dist/DataRoomIndexerSetup.exe
+            DataRoomIndexer_Portable_Windows.zip
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          body: |
+            Data-Room Indexer v3.4.1 for Windows.
+
+            Download either package below. Both are standalone and include PyMuPDF plus Tesseract OCR, so end users do not install Python, Python packages, or a separate Tesseract build.
+
+            - DataRoomIndexerSetup.exe: per-user Inno Setup installer. Installs to %LOCALAPPDATA%\Programs\DataRoomIndexer and places bundled Tesseract in the app tesseract folder.
+            - DataRoomIndexer_Portable_Windows.zip: portable folder with DataRoomIndexer.exe and the bundled tesseract tree. Unzip and double-click DataRoomIndexer.exe.
+
+            The app is fully offline. It does not check for updates and does not send telemetry.
+
+            PyMuPDF is licensed under AGPL-3.0. Commercial distribution of a bundled Windows executable or installer needs a compatible AGPL release or a separate Artifex commercial license.
