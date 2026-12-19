@@ -349,8 +349,6 @@ select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border
     <label>DD Taxonomy Preset</label>
     <select id="ddPreset">
       <option value="mining">Mining &amp; Resources</option>
-      <option value="general">General M&amp;A</option>
-      <option value="basic">Basic 5-Section</option>
       <option value="custom">Custom taxonomy</option>
     </select>
     <div class="tax-actions">
@@ -447,6 +445,15 @@ let customSections=[];
 let jsonMode=false;
 function escHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function presetById(id){return (presetCatalog.presets||[]).find(p=>p.id===id);}
+function renderPresetSelect(){
+  const sel=document.getElementById('ddPreset');
+  const current=sel.value||presetCatalog.default||'mining';
+  const items=presetCatalog.presets||[];
+  sel.innerHTML=items.map(p=>'<option value="'+escHtml(p.id)+'">'+escHtml(p.name)+'</option>').join('')
+    +'<option value="custom">Custom taxonomy</option>';
+  const ids=items.map(p=>p.id).concat(['custom']);
+  sel.value=ids.indexOf(current)>=0?current:(presetCatalog.default||'mining');
+}
 function saveCustom(){
   try{localStorage.setItem('dataroom_dd_custom', JSON.stringify({name:'Custom taxonomy', mode:'primary', sections:customSections}));}catch(e){}
 }
@@ -486,6 +493,7 @@ function currentTaxonomy(){
 }
 async function loadPresets(){
   presetCatalog=await api('/api/dd-presets');
+  renderPresetSelect();
   try{
     const saved=JSON.parse(localStorage.getItem('dataroom_dd_custom')||'null');
     if(saved && saved.sections) customSections=saved.sections;
@@ -957,8 +965,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/dd-presets":
             presets = []
-            for key in ("mining", "general", "basic"):
-                item = idx.tax.load_preset(key)
+            for item in idx.tax.list_presets():
                 presets.append({
                     "id": item["id"],
                     "name": item["name"],

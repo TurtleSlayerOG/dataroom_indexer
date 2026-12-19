@@ -16,7 +16,7 @@ import vdr
 logging.getLogger("pypdf").setLevel(logging.ERROR)
 
 # Local version only. The app never checks a server for updates.
-APP_VERSION = "3.4.1"
+APP_VERSION = "3.5.0"
 
 SUPPORTED = {".pdf", ".xlsx", ".xls", ".csv", ".pptx", ".docx"}
 DEFAULT_RESTRICTED = ["confidential", "privileged", "draft", "internal", "NDA"]
@@ -1661,8 +1661,8 @@ def main() -> int:
                     help="Write a Due Diligence readiness .docx. Optional path; default <out>/dd_readiness.docx.")
     ap.add_argument("--export-pptx", nargs="?", const="", default=None,
                     help="Write a Due Diligence readiness .pptx. Optional path; default <out>/dd_readiness.pptx.")
-    ap.add_argument("--dd-preset", choices=sorted(tax.PRESETS), default=tax.DEFAULT_PRESET,
-                    help="DD taxonomy preset: mining, general, or basic. Default mining.")
+    ap.add_argument("--dd-preset", choices=tax.preset_ids(), default=tax.DEFAULT_PRESET,
+                    help="DD taxonomy preset. Default mining. Choices: " + ", ".join(tax.preset_ids()) + ".")
     ap.add_argument("--dd-config", type=Path, default=None,
                     help="Custom taxonomy JSON. Overrides --dd-preset when set.")
     ap.add_argument("--pii-audit", action="store_true",

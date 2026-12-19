@@ -12,6 +12,7 @@ binaries = []
 hiddenimports = [
     'indexer',
     'taxonomy',
+    'sector_presets',
     'redaction',
     'watermark',
     'vdr',

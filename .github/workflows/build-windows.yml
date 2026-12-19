@@ -23,6 +23,22 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Read app version
+        id: app_version
+        shell: python
+        run: |
+          import os
+          import re
+          from pathlib import Path
+          text = Path("indexer.py").read_text(encoding="utf-8")
+          match = re.search(r'^APP_VERSION = "([^"]+)"', text, re.M)
+          if not match:
+              raise SystemExit("APP_VERSION not found in indexer.py")
+          version = match.group(1)
+          print(f"App version {version}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write(f"version={version}\n")
+
       - name: Install Python dependencies
         run: pip install -r requirements-full.txt pyinstaller
 
@@ -114,7 +130,7 @@ jobs:
             if (-not $status) {
               throw "DataRoomIndexer.exe did not answer /api/status on port $port"
             }
-            if ($status.version -ne "3.4.1") {
+            if ($status.version -ne "${{ steps.app_version.outputs.version }}") {
               throw "Unexpected app version: $($status.version)"
             }
             $pymupdf = $status.capabilities.pymupdf
@@ -228,15 +244,15 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.4.1
-          name: "Data-Room Indexer v3.4.1 (Windows)"
+          tag_name: v${{ steps.app_version.outputs.version }}
+          name: "Data-Room Indexer v${{ steps.app_version.outputs.version }} (Windows)"
           files: |
             dist/DataRoomIndexerSetup.exe
             DataRoomIndexer_Portable_Windows.zip
           fail_on_unmatched_files: true
           overwrite_files: true
           body: |
-            Data-Room Indexer v3.4.1 for Windows.
+            Data-Room Indexer v${{ steps.app_version.outputs.version }} for Windows.
 
             Download either package below. Both are standalone and include PyMuPDF plus Tesseract OCR, so end users do not install Python, Python packages, or a separate Tesseract build.
 

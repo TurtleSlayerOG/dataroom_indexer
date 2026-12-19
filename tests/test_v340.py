@@ -462,7 +462,7 @@ class AppWatermarkUiTests(unittest.TestCase):
         ]:
             text = path.read_text(encoding="utf-8")
             self.assertNotIn(EM_DASH, text, path.name)
-        self.assertEqual(indexer.APP_VERSION, "3.4.1")
+        self.assertEqual(indexer.APP_VERSION, "3.5.0")
 
     def _get(self, url: str) -> str:
         with urllib.request.urlopen(url, timeout=30) as response:
