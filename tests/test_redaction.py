@@ -91,21 +91,50 @@ def _write_text_pdf(path: Path, text: str) -> None:
     doc.close()
 
 
+def _scan_font(size: int = 36):
+    from PIL import ImageFont
+    candidates = (
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+        "C:/Windows/Fonts/calibri.ttf",
+        "C:/Windows/Fonts/segoeui.ttf",
+        "/Library/Fonts/Arial.ttf",
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+    )
+    for candidate in candidates:
+        try:
+            return ImageFont.truetype(candidate, size)
+        except Exception:
+            continue
+    return None
+
+
 def _write_scanned_pdf(path: Path, text: str) -> None:
     import pymupdf
-    from PIL import Image, ImageDraw, ImageFont
-    image = Image.new("RGB", (1200, 300), "white")
+    from PIL import Image, ImageDraw
+    image = Image.new("RGB", (1600, 360), "white")
     draw = ImageDraw.Draw(image)
-    try:
-        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 36)
-    except Exception:
-        font = ImageFont.load_default()
-    draw.text((40, 80), text, fill="black", font=font)
-    buf = io.BytesIO()
-    image.save(buf, format="PNG")
+    font = _scan_font(42)
+    if font is not None:
+        draw.text((48, 120), text, fill="black", font=font)
+        buf = io.BytesIO()
+        image.save(buf, format="PNG")
+        doc = pymupdf.open()
+        page = doc.new_page(width=800, height=180)
+        page.insert_image(page.rect, stream=buf.getvalue())
+        doc.save(path)
+        doc.close()
+        return
+    # Built-in PDF fonts stay readable when no system TrueType font is present.
+    src = pymupdf.open()
+    text_page = src.new_page(width=800, height=180)
+    text_page.insert_text((48, 100), text, fontsize=22)
+    pix = text_page.get_pixmap(dpi=160, alpha=False)
+    src.close()
     doc = pymupdf.open()
-    page = doc.new_page(width=600, height=150)
-    page.insert_image(page.rect, stream=buf.getvalue())
+    page = doc.new_page(width=800, height=180)
+    page.insert_image(page.rect, pixmap=pix)
     doc.save(path)
     doc.close()
 
