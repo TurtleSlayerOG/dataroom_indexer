@@ -1,0 +1,5 @@
+# Core runtime. The indexer, launcher, and local app run with this file alone.
+pypdf>=5.0.0
+
+# Richer Office/PDF extraction and DOCX/PPTX export live in requirements-full.txt.
+# Those libraries are optional. Missing imports fall back to pypdf and the stdlib.
