@@ -2,7 +2,7 @@
 ; Offline only. No application update check and no network address.
 
 #define MyAppName "Data Room Indexer"
-#define MyAppVersion "3.4.1"
+#define MyAppVersion "3.5.0"
 #define MyAppPublisher "Data Room Indexer"
 #define MyAppExeName "DataRoomIndexer.exe"
 
@@ -12,7 +12,7 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-VersionInfoVersion=3.4.1.0
+VersionInfoVersion=3.5.0.0
 VersionInfoDescription=Local offline data-room indexer
 DefaultDirName={localappdata}\Programs\DataRoomIndexer
 DefaultGroupName={#MyAppName}

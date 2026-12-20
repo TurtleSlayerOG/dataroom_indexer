@@ -16,6 +16,7 @@ dist/
 .upload_sessions/
 *.spec.bak
 .dataroom_recent.json
+startup.log
 sample_room_out/
 out_v340/
 out_v340_ui/

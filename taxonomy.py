@@ -5,9 +5,13 @@ import json
 import re
 from pathlib import Path
 
+from sector_presets import SECTOR_PRESET_ORDER, SECTOR_PRESETS
+
 DEFAULT_PRESET = "mining"
 MAX_SECTIONS = 40
 MAX_KEYWORDS = 80
+CORE_PRESET_ORDER = ("mining", "general", "basic")
+PRESET_ORDER = CORE_PRESET_ORDER + tuple(SECTOR_PRESET_ORDER)
 
 
 class TaxonomyError(ValueError):
@@ -143,6 +147,17 @@ PRESETS = {
         "sections": _clone_sections(BASIC_SECTIONS),
     },
 }
+PRESETS.update(SECTOR_PRESETS)
+
+
+def preset_ids() -> list[str]:
+    """Stable UI/CLI order: mining, general, basic, then sector packs."""
+    return [key for key in PRESET_ORDER if key in PRESETS]
+
+
+def list_presets() -> list[dict]:
+    """Return cloned preset records in catalog order."""
+    return [load_preset(key) for key in preset_ids()]
 
 
 def norm_blob(text: str) -> str:

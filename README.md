@@ -2,9 +2,9 @@
 
 Local-first Python 3.11+ toolkit that scans an investor data-room folder and writes a static executive HTML index, plain-text audit reports, and optional Word / PowerPoint due-diligence packs.
 
-**Version 3.4.1** is stored in the app and printed on reports. There is no update check and no telemetry. Runtime is 100% offline: no network calls, no CDN assets, no phone-home.
+**Version 3.5.0** is stored in the app and printed on reports. There is no update check and no telemetry. Runtime is 100% offline: no network calls, no CDN assets, no phone-home.
 
-The default due-diligence taxonomy is **Mining & Resources** (13 sections). **General M&A** uses the same 13 buckets with regulatory and operations names for sections 05 and 06. **Basic 5-Section** keeps the earlier Corporate / Financial / Legal / Technical / ESG checklist. Each file gets one primary section (folder path first, then the strongest keyword score) plus secondary tags, so section totals are not inflated by cross-topic mentions. A custom JSON taxonomy can be loaded with `--dd-config` or edited in the local app.
+The default due-diligence taxonomy is **Mining & Resources** (13 sections). **General M&A** uses the same 13 buckets with regulatory and operations names for sections 05 and 06. **Basic 5-Section** keeps the earlier Corporate / Financial / Legal / Technical / ESG checklist. Version 3.5.0 also ships 14 institutional sector packs: `saas`, `real_estate`, `energy`, `healthcare`, `financial_services`, `manufacturing`, `retail`, `construction`, `agriculture`, `vc_startup`, `oil_gas`, `hospitality`, `logistics`, and `media`. Each file gets one primary section (folder path first, then the strongest keyword score) plus secondary tags, so section totals are not inflated by cross-topic mentions. A custom JSON taxonomy can be loaded with `--dd-config` or edited in the local app.
 
 ## Install
 
@@ -45,7 +45,7 @@ python3 indexer.py ./sample_room --out ./out_basic --dd-preset basic
 python3 indexer.py ./sample_room --out ./out_custom --dd-config ./deal_taxonomy.json
 ```
 
-`--dd-preset` accepts `mining` (default), `general`, or `basic`. `--dd-config` loads a local JSON file and overrides the preset. Example custom file:
+`--dd-preset` accepts `mining` (default), `general`, `basic`, and the 14 sector packs listed above. `--dd-config` loads a local JSON file and overrides the preset. Example custom file:
 
 ```json
 {
@@ -277,7 +277,8 @@ python3 -m unittest discover -s tests -v
 ```
 dataroom_indexer/
 ├── indexer.py                    # CLI + library API (run_indexer, Office export)
-├── taxonomy.py                   # Mining, General M&A, Basic, and custom DD taxonomies
+├── taxonomy.py                   # Mining, General M&A, Basic, sector packs, and custom DD taxonomies
+├── sector_presets.py             # Institutional multi-sector DD taxonomy packs
 ├── redaction.py                  # Offline PII detection, audit reports, investor redaction
 ├── watermark.py                  # Offline investor watermarking and Bates stamping
 ├── vdr.py                        # Offline VDR renumbering and filename normalization

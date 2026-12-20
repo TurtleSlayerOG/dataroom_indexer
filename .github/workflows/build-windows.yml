@@ -23,6 +23,22 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Read app version
+        id: app_version
+        shell: python
+        run: |
+          import os
+          import re
+          from pathlib import Path
+          text = Path("indexer.py").read_text(encoding="utf-8")
+          match = re.search(r'^APP_VERSION = "([^"]+)"', text, re.M)
+          if not match:
+              raise SystemExit("APP_VERSION not found in indexer.py")
+          version = match.group(1)
+          print(f"App version {version}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as handle:
+              handle.write(f"version={version}\n")
+
       - name: Install Python dependencies
         run: pip install -r requirements-full.txt pyinstaller
 
@@ -97,37 +113,63 @@ jobs:
           $ErrorActionPreference = "Stop"
           $exe = (Resolve-Path "dist\DataRoomIndexer.exe").Path
           $port = 18765
+          $log = Join-Path $env:TEMP "dataroom-indexer-smoke.log"
+          if (Test-Path $log) {
+            Remove-Item -Force $log
+          }
+          $env:DATAROOM_INDEXER_LOG = $log
+          function Write-StartupLog {
+            if (Test-Path $log) {
+              Write-Host "----- DataRoomIndexer startup log -----"
+              Get-Content -Path $log | ForEach-Object { Write-Host $_ }
+              Write-Host "----- end startup log -----"
+            } else {
+              Write-Host "Startup log was not written: $log"
+            }
+          }
           $proc = Start-Process -FilePath $exe -ArgumentList @("--no-browser", "--port", "$port") -PassThru -WorkingDirectory (Resolve-Path "dist").Path
           try {
             $status = $null
-            for ($i = 0; $i -lt 40; $i++) {
+            for ($i = 0; $i -lt 60; $i++) {
               Start-Sleep -Seconds 1
               try {
                 $status = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/status" -TimeoutSec 2
                 break
               } catch {
                 if ($proc.HasExited) {
+                  Write-StartupLog
                   throw "DataRoomIndexer.exe exited before the local status endpoint came up. Exit code: $($proc.ExitCode)"
                 }
               }
             }
             if (-not $status) {
+              Write-StartupLog
               throw "DataRoomIndexer.exe did not answer /api/status on port $port"
             }
-            if ($status.version -ne "3.4.1") {
+            if ($status.version -ne "${{ steps.app_version.outputs.version }}") {
+              Write-StartupLog
               throw "Unexpected app version: $($status.version)"
             }
             $pymupdf = $status.capabilities.pymupdf
             $tesseract = $status.capabilities.tesseract
             if (-not $pymupdf.available) {
+              Write-StartupLog
               throw "PyMuPDF is not available in the built executable"
             }
             if ($tesseract.source -ne "bundled") {
+              Write-StartupLog
               throw "Tesseract is not bundled in the built executable. Source: $($tesseract.source)"
             }
-            Write-Host "Smoke test passed: version $($status.version), PyMuPDF $($pymupdf.label), Tesseract $($tesseract.label)"
+            $presets = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/dd-presets" -TimeoutSec 5
+            if ($presets.default -ne "mining") {
+              throw "Unexpected default DD preset: $($presets.default)"
+            }
+            if (@($presets.presets).Count -ne 17) {
+              throw "Expected 17 DD presets, got $(@($presets.presets).Count)"
+            }
+            Write-Host "Smoke test passed: version $($status.version), PyMuPDF $($pymupdf.label), Tesseract $($tesseract.label), presets $(@($presets.presets).Count)"
             try {
-              Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/shutdown" -TimeoutSec 5 | Out-Null
+              Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$port/api/shutdown" -TimeoutSec 5 | Out-Null
             } catch {
               Write-Host "Shutdown request finished with: $($_.Exception.Message)"
             }
@@ -228,15 +270,15 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.4.1
-          name: "Data-Room Indexer v3.4.1 (Windows)"
+          tag_name: v${{ steps.app_version.outputs.version }}
+          name: "Data-Room Indexer v${{ steps.app_version.outputs.version }} (Windows)"
           files: |
             dist/DataRoomIndexerSetup.exe
             DataRoomIndexer_Portable_Windows.zip
           fail_on_unmatched_files: true
           overwrite_files: true
           body: |
-            Data-Room Indexer v3.4.1 for Windows.
+            Data-Room Indexer v${{ steps.app_version.outputs.version }} for Windows.
 
             Download either package below. Both are standalone and include PyMuPDF plus Tesseract OCR, so end users do not install Python, Python packages, or a separate Tesseract build.
 

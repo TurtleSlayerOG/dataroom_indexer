@@ -483,7 +483,7 @@ class WindowsScriptTests(unittest.TestCase):
         self.assertNotIn("http://", lowered)
         self.assertNotIn("https://", lowered)
         self.assertNotIn("appupdatesurl", lowered)
-        self.assertIn("3.4.1", text)
+        self.assertIn("3.5.0", text)
         data = (ROOT / "installer" / "DataRoomIndexer.iss").read_bytes()
         self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
 

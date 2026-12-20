@@ -52,7 +52,7 @@ class Launcher(tk.Tk):
         ttk.Combobox(
             frm,
             textvariable=self.preset_var,
-            values=("mining", "general", "basic"),
+            values=tuple(idx.tax.preset_ids()),
             state="readonly",
         ).grid(row=8, column=0, columnspan=2, sticky="ew", **pad)
 

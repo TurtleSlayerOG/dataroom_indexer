@@ -178,7 +178,7 @@ class StatusCapabilityTests(unittest.TestCase):
             tess = caps.get("tesseract") or {}
             self.assertIn(pymu.get("source"), {"bundled", "system", "missing"})
             self.assertIn(tess.get("source"), {"bundled", "system", "missing"})
-            self.assertEqual(payload.get("version"), "3.4.1")
+            self.assertEqual(payload.get("version"), "3.5.0")
             if redaction.pymupdf_module() is not None:
                 self.assertEqual(pymu.get("source"), "system")
                 self.assertTrue(pymu.get("available"))
@@ -256,10 +256,10 @@ class PackagingAndDocsTests(unittest.TestCase):
         self.assertIn("vendor", spec)
         self.assertIn("tesseract", spec)
         self.assertIn(r"{app}\tesseract", iss)
-        self.assertIn("3.4.1", iss)
-        self.assertEqual(indexer.APP_VERSION, "3.4.1")
+        self.assertIn("3.5.0", iss)
+        self.assertEqual(indexer.APP_VERSION, "3.5.0")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("Version 3.4.1", readme)
+        self.assertIn("Version 3.5.0", readme)
         self.assertIn("AGPL-3.0", readme)
         self.assertIn("vendor\\tesseract", readme)
 
