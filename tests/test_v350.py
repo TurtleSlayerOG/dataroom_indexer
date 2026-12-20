@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
 import tempfile
 import threading
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 import app
 import indexer
@@ -184,6 +187,12 @@ class VersionAndHygieneTests(unittest.TestCase):
         self.assertIn("sector_presets", spec)
         self.assertIn("saas", readme)
         self.assertIn("oil_gas", readme)
+        self.assertIn("upx=False", spec)
+        self.assertIn("disable_windowed_traceback=True", spec)
+        self.assertIn("DATAROOM_INDEXER_LOG", workflow)
+        self.assertIn("-Method Post", workflow)
+        self.assertIn("/api/dd-presets", workflow)
+        self.assertIn("-lt 60", workflow)
 
     def test_modified_and_added_files_have_no_em_dash(self) -> None:
         paths = [
@@ -205,6 +214,44 @@ class VersionAndHygieneTests(unittest.TestCase):
         for path in paths:
             text = path.read_text(encoding="utf-8")
             self.assertNotIn(EM_DASH, text, path.name)
+
+
+class WindowedStartupTests(unittest.TestCase):
+    def test_main_survives_missing_stdout_and_stderr(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = Path(tmp) / "startup.log"
+            env = {"DATAROOM_INDEXER_LOG": str(log_path)}
+            with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(
+                sys, "argv", ["app.py", "--no-browser", "--port", "18991"]
+            ), mock.patch.object(sys, "stdout", None), mock.patch.object(
+                sys, "stderr", None
+            ), mock.patch.object(app.ThreadingHTTPServer, "serve_forever", return_value=None):
+                code = app.main()
+            self.assertEqual(code, 0)
+            self.assertTrue(log_path.is_file())
+            self.assertIn("Listening on", log_path.read_text(encoding="utf-8"))
+
+    def test_main_writes_fatal_traceback_and_returns_nonzero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = Path(tmp) / "startup.log"
+            env = {"DATAROOM_INDEXER_LOG": str(log_path)}
+            with mock.patch.dict(os.environ, env, clear=False), mock.patch.object(
+                sys, "argv", ["app.py", "--no-browser", "--port", "18992"]
+            ), mock.patch.object(sys, "stdout", None), mock.patch.object(
+                sys, "stderr", None
+            ), mock.patch.object(app, "pick_port", side_effect=RuntimeError("port boom")):
+                code = app.main()
+            self.assertEqual(code, 1)
+            text = log_path.read_text(encoding="utf-8")
+            self.assertIn("Fatal startup error", text)
+            self.assertIn("port boom", text)
+            self.assertNotIn(EM_DASH, text)
+
+    def test_startup_log_path_honours_env_override(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "custom.log"
+            with mock.patch.dict(os.environ, {"DATAROOM_INDEXER_LOG": str(target)}, clear=False):
+                self.assertEqual(app.startup_log_path(), target)
 
 
 if __name__ == "__main__":

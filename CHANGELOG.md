@@ -6,6 +6,8 @@
 - Kept `mining` (default), `general`, and `basic` unchanged and backward-compatible.
 - Wired every preset dynamically through the CLI `--dd-preset` choices, `/api/dd-presets`, the local app dropdown, and the Tkinter launcher.
 - Sector packs include numbered DD sections plus filename and content keywords for auto-classification and `--normalize-vdr`.
+- Windowed Windows `.exe` startup no longer hangs on a hidden traceback dialog. Fatal errors write `DATAROOM_INDEXER_LOG` or `%LOCALAPPDATA%\DataRoomIndexer\startup.log` and exit.
+- The Windows smoke test waits up to 60 seconds, checks `/api/dd-presets`, and prints the startup log on failure.
 - Original source files are never modified. Runtime stays 100% offline.
 
 ## 3.4.1

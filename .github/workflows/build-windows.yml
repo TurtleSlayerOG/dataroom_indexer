@@ -113,37 +113,63 @@ jobs:
           $ErrorActionPreference = "Stop"
           $exe = (Resolve-Path "dist\DataRoomIndexer.exe").Path
           $port = 18765
+          $log = Join-Path $env:TEMP "dataroom-indexer-smoke.log"
+          if (Test-Path $log) {
+            Remove-Item -Force $log
+          }
+          $env:DATAROOM_INDEXER_LOG = $log
+          function Write-StartupLog {
+            if (Test-Path $log) {
+              Write-Host "----- DataRoomIndexer startup log -----"
+              Get-Content -Path $log | ForEach-Object { Write-Host $_ }
+              Write-Host "----- end startup log -----"
+            } else {
+              Write-Host "Startup log was not written: $log"
+            }
+          }
           $proc = Start-Process -FilePath $exe -ArgumentList @("--no-browser", "--port", "$port") -PassThru -WorkingDirectory (Resolve-Path "dist").Path
           try {
             $status = $null
-            for ($i = 0; $i -lt 40; $i++) {
+            for ($i = 0; $i -lt 60; $i++) {
               Start-Sleep -Seconds 1
               try {
                 $status = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/status" -TimeoutSec 2
                 break
               } catch {
                 if ($proc.HasExited) {
+                  Write-StartupLog
                   throw "DataRoomIndexer.exe exited before the local status endpoint came up. Exit code: $($proc.ExitCode)"
                 }
               }
             }
             if (-not $status) {
+              Write-StartupLog
               throw "DataRoomIndexer.exe did not answer /api/status on port $port"
             }
             if ($status.version -ne "${{ steps.app_version.outputs.version }}") {
+              Write-StartupLog
               throw "Unexpected app version: $($status.version)"
             }
             $pymupdf = $status.capabilities.pymupdf
             $tesseract = $status.capabilities.tesseract
             if (-not $pymupdf.available) {
+              Write-StartupLog
               throw "PyMuPDF is not available in the built executable"
             }
             if ($tesseract.source -ne "bundled") {
+              Write-StartupLog
               throw "Tesseract is not bundled in the built executable. Source: $($tesseract.source)"
             }
-            Write-Host "Smoke test passed: version $($status.version), PyMuPDF $($pymupdf.label), Tesseract $($tesseract.label)"
+            $presets = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/dd-presets" -TimeoutSec 5
+            if ($presets.default -ne "mining") {
+              throw "Unexpected default DD preset: $($presets.default)"
+            }
+            if (@($presets.presets).Count -ne 17) {
+              throw "Expected 17 DD presets, got $(@($presets.presets).Count)"
+            }
+            Write-Host "Smoke test passed: version $($status.version), PyMuPDF $($pymupdf.label), Tesseract $($tesseract.label), presets $(@($presets.presets).Count)"
             try {
-              Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/shutdown" -TimeoutSec 5 | Out-Null
+              Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$port/api/shutdown" -TimeoutSec 5 | Out-Null
             } catch {
               Write-Host "Shutdown request finished with: $($_.Exception.Message)"
             }

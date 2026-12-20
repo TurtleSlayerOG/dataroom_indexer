@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import socket
@@ -18,9 +19,67 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-import indexer as idx
 
-idx.redact.configure_tesseract()
+_DUMMY_STDIO = None
+
+
+def _dummy_stdio():
+    global _DUMMY_STDIO
+    if _DUMMY_STDIO is None or _DUMMY_STDIO.closed:
+        _DUMMY_STDIO = open(os.devnull, "w", encoding="utf-8", errors="replace")
+    return _DUMMY_STDIO
+
+
+def _ensure_stdio() -> None:
+    """Windowed frozen apps set stdout/stderr to None; keep writes from crashing."""
+    if sys.stdout is None:
+        sys.stdout = _dummy_stdio()
+    if sys.stderr is None:
+        sys.stderr = _dummy_stdio()
+
+
+def startup_log_path() -> Path:
+    override = (os.environ.get("DATAROOM_INDEXER_LOG") or "").strip()
+    if override:
+        return Path(override).expanduser()
+    if sys.platform.startswith("win"):
+        local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(local) / "DataRoomIndexer" / "startup.log"
+    return Path(__file__).resolve().parent / "startup.log"
+
+
+def write_startup_log(message: str) -> Path:
+    path = startup_log_path()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().isoformat(timespec="seconds")
+        with path.open("a", encoding="utf-8") as handle:
+            handle.write(f"[{stamp}] {message.rstrip()}\n")
+    except OSError:
+        pass
+    return path
+
+
+def _safe_print(message: str) -> None:
+    _ensure_stdio()
+    try:
+        print(message, flush=True)
+    except Exception:
+        write_startup_log(message)
+
+
+_ensure_stdio()
+
+try:
+    import indexer as idx
+except Exception:
+    write_startup_log("Fatal import error:\n" + traceback.format_exc())
+    raise
+
+try:
+    idx.redact.configure_tesseract()
+except Exception:
+    write_startup_log("Tesseract configure failed:\n" + traceback.format_exc())
 
 # PyInstaller one-file support
 if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
@@ -929,7 +988,13 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "DataRoomIndexer/1.0"
 
     def log_message(self, fmt: str, *args) -> None:  # quieter
-        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+        stream = sys.stderr
+        if stream is None:
+            return
+        try:
+            stream.write("%s - %s\n" % (self.address_string(), fmt % args))
+        except Exception:
+            return
 
     def _send(self, code: int, body: bytes, content_type: str = "application/json; charset=utf-8") -> None:
         self.send_response(code)
@@ -1140,25 +1205,39 @@ def pick_port(preferred: int) -> int:
 
 def main() -> int:
     global SERVER
-    ap = argparse.ArgumentParser(description="Local browser UI for dataroom_indexer")
-    ap.add_argument("--port", type=int, default=DEFAULT_PORT)
-    ap.add_argument("--no-browser", action="store_true", help="Do not open a browser (headless/CI).")
-    args = ap.parse_args()
-    clear_upload_sessions()
-    port = pick_port(args.port)
-    SERVER = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    url = f"http://127.0.0.1:{port}/"
-    print(f"Data-Room Indexer {idx.APP_VERSION} running at {url}", flush=True)
-    if not args.no_browser:
-        threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+    _ensure_stdio()
     try:
-        SERVER.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        SERVER.server_close()
-    return 0
+        ap = argparse.ArgumentParser(description="Local browser UI for dataroom_indexer")
+        ap.add_argument("--port", type=int, default=DEFAULT_PORT)
+        ap.add_argument("--no-browser", action="store_true", help="Do not open a browser (headless/CI).")
+        args = ap.parse_args()
+        clear_upload_sessions()
+        port = pick_port(args.port)
+        SERVER = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        url = f"http://127.0.0.1:{port}/"
+        _safe_print(f"Data-Room Indexer {idx.APP_VERSION} running at {url}")
+        write_startup_log(f"Listening on {url}")
+        if not args.no_browser:
+            threading.Timer(0.4, lambda: webbrowser.open(url)).start()
+        try:
+            SERVER.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            SERVER.server_close()
+        return 0
+    except SystemExit:
+        raise
+    except Exception:
+        write_startup_log("Fatal startup error:\n" + traceback.format_exc())
+        return 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except SystemExit:
+        raise
+    except Exception:
+        write_startup_log("Fatal startup error:\n" + traceback.format_exc())
+        raise SystemExit(1)
