@@ -167,30 +167,30 @@ class WatermarkBatesTests(unittest.TestCase):
             before = {_sha256(first), _sha256(second)}
             out = root / "out"
             code = indexer.run_indexer(
-                room, out, bates_prefix="GTM-", bates_start=7, bates_digits=3,
+                room, out, bates_prefix="ABC-", bates_start=7, bates_digits=3,
             )
             self.assertEqual(code, 0)
             self.assertEqual({_sha256(first), _sha256(second)}, before)
             text_a = _pdf_text(out / "investor_stamped" / "a_first.pdf")
             text_b = _pdf_text(out / "investor_stamped" / "b_second.pdf")
-            self.assertIn("GTM-007", text_a)
-            self.assertIn("GTM-008", text_a)
-            self.assertIn("GTM-009", text_b)
-            self.assertIn("GTM-011", text_b)
+            self.assertIn("ABC-007", text_a)
+            self.assertIn("ABC-008", text_a)
+            self.assertIn("ABC-009", text_b)
+            self.assertIn("ABC-011", text_b)
             manifest = out / "bates_and_watermark_manifest.csv"
             self.assertTrue(manifest.is_file())
             self.assertTrue((out / "bates_and_watermark_manifest.txt").is_file())
             with manifest.open(encoding="utf-8") as handle:
                 rows = list(csv.DictReader(handle))
             by_rel = {row["Original Path"]: row for row in rows}
-            self.assertEqual(by_rel["a_first.pdf"]["Bates Range"], "GTM-007 - GTM-008")
-            self.assertEqual(by_rel["b_second.pdf"]["Bates Range"], "GTM-009 - GTM-011")
+            self.assertEqual(by_rel["a_first.pdf"]["Bates Range"], "ABC-007 - ABC-008")
+            self.assertEqual(by_rel["b_second.pdf"]["Bates Range"], "ABC-009 - ABC-011")
             self.assertEqual(by_rel["a_first.pdf"]["Page Count"], "2")
             self.assertTrue(by_rel["a_first.pdf"]["SHA-256"])
             html = (out / "index.html").read_text(encoding="utf-8")
-            self.assertIn("GTM-007 - GTM-008", html)
+            self.assertIn("ABC-007 - ABC-008", html)
             investor_manifest = (out / "investor_stamped" / "investor_manifest.txt").read_text(encoding="utf-8")
-            self.assertIn("GTM-007 - GTM-011", investor_manifest)
+            self.assertIn("ABC-007 - ABC-011", investor_manifest)
 
     def test_office_header_footer_stamps_and_missing_pymupdf(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
