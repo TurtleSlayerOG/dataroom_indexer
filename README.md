@@ -159,7 +159,7 @@ Optional Authenticode signing. Leave these unset for an unsigned build:
 
 Signing runs only when `DATAROOM_SIGN_PFX` is set. A timestamp URL is used only when you set it, and only on the build machine. The installed app still makes no network calls.
 
-These Windows build and sign steps are meant to be run on a Windows PC (Anthony's Dell). This repository does not invoke them during normal tests.
+These Windows build and sign steps are meant to be run on a Windows PC. This repository does not invoke them during normal tests.
 
 ## Outputs
 

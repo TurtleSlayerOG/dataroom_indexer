@@ -1684,7 +1684,7 @@ def main() -> int:
     ap.add_argument("--watermark-opacity", type=float, default=stamp.DEFAULT_OPACITY,
                     help="Watermark opacity from 0.05 to 0.60. Default 0.18.")
     ap.add_argument("--bates-prefix", default=None,
-                    help="Sequential Bates prefix, for example VDR- or GTM-.")
+                    help="Sequential Bates prefix, for example VDR- or ABC-.")
     ap.add_argument("--bates-start", type=int, default=stamp.DEFAULT_BATES_START,
                     help="First Bates number. Default 1.")
     ap.add_argument("--bates-digits", type=int, default=stamp.DEFAULT_BATES_DIGITS,
